@@ -100,6 +100,8 @@
     return `<span class="status-text ${cls}">${PAYMENT_STATUS_LABELS[o.paymentStatus]}</span>`;
   };
 
+  const canMarkPaid = (o) => !['mp_pix', 'card'].includes(o.paymentMethod) && o.status !== 'cancelado';
+
   function renderOrders() {
     const filter = $('#orderFilter').value;
     const today = new Date().toDateString();
@@ -136,9 +138,10 @@
           ${i.addons.length ? `<small>+ ${esc(i.addons.map((x) => x.name).join(', '))}</small>` : ''}
           ${i.notes ? `<small>Obs.: ${esc(i.notes)}</small>` : ''}</li>`).join('')}</ul>
         ${o.notes ? `<div class="meta"><b>Obs. do pedido:</b> ${esc(o.notes)}</div>` : ''}
-        ${a ? `<div class="meta"><b>Endereço:</b> ${esc(`${a.street}, ${a.number}${a.complement ? ` - ${a.complement}` : ''} - ${a.neighborhood}, ${a.city}/${a.state}, CEP ${a.cep}`)}${a.reference ? `<br>Ref.: ${esc(a.reference)}` : ''}</div>` : ''}
+        ${a ? `<div class="meta"><b>Endereço:</b> ${esc(`${a.street}, ${a.number}${a.complement ? ` - ${a.complement}` : ''} - ${a.neighborhood}, ${a.city}/${a.state}, CEP ${String(a.cep).replace(/^(\d{5})(\d{3})$/, '$1-$2')}`)}${a.reference ? `<br>Ref.: ${esc(a.reference)}` : ''}</div>` : ''}
         <div class="meta"><b>WhatsApp:</b> <a href="${wa}" target="_blank" rel="noopener">${esc(formatPhone(o.customer.phone))}</a>
           ${o.changeForCents ? `<br><b>Troco:</b> para ${money(o.changeForCents)}, levar ${money(o.changeForCents - o.totalCents)}` : ''}</div>
+        ${canMarkPaid(o) ? `<button type="button" class="btn ${o.paymentStatus === 'aprovado' ? 'ghost' : 'dark'} small" data-paid="${o.paymentStatus === 'aprovado' ? '0' : '1'}">${o.paymentStatus === 'aprovado' ? 'Desfazer pagamento' : o.paymentMethod === 'pix' ? 'Confirmar Pix recebido' : 'Marcar como pago'}</button>` : ''}
         <div class="row" style="justify-content:space-between">
           <b class="price">${money(o.totalCents)}</b>
           <select data-status aria-label="Status do pedido">${statuses.map((s) => `<option value="${s}" ${s === o.status ? 'selected' : ''}>${STATUS_LABELS[s]}</option>`).join('')}</select>
@@ -147,8 +150,20 @@
     }).join('');
   }
   $('#orderFilter').addEventListener('change', renderOrders);
-  $('#ordersList').addEventListener('click', (e) => {
+  $('#ordersList').addEventListener('click', async (e) => {
     if (e.target.closest('.order-card')) { seenMax = Math.max(seenMax, maxOrderId()); updateBadge(); }
+    const btn = e.target.closest('[data-paid]');
+    if (!btn) return;
+    const id = Number(btn.closest('[data-id]').dataset.id);
+    const paid = btn.dataset.paid === '1';
+    if (!paid && !confirm(`Desfazer o pagamento do pedido #${id}?`)) return;
+    btn.disabled = true;
+    try {
+      const updated = await call(`/orders/${id}/payment`, { method: 'PUT', body: { paid } });
+      state.orders = state.orders.map((o) => (o.id === id ? updated : o));
+      toast(paid ? `Pedido #${id} marcado como pago` : `Pagamento do pedido #${id} desfeito`);
+      renderOrders();
+    } catch (err) { toast(err.message); btn.disabled = false; }
   });
   $('#ordersList').addEventListener('change', async (e) => {
     const sel = e.target.closest('[data-status]');
@@ -363,9 +378,15 @@
     sf.minOrder.value = centsToInput(s.minOrderCents);
     syncOpenToggle();
     $('#paymentProviderInfo').innerHTML = menu.payment.live
-      ? '<b>Mercado Pago ligado.</b> Pix e cartão são cobrados de verdade.'
-      : '<b>Modo de teste.</b> Para receber pagamentos de verdade, coloque as chaves do Mercado Pago (MP_ACCESS_TOKEN e MP_PUBLIC_KEY) no servidor.';
+      ? '<b>Mercado Pago ligado.</b> Pix e cartão pelo site são confirmados sozinhos e cobram a taxa do Mercado Pago.'
+      : 'Mercado Pago desligado: o Pix usa a sua chave abaixo e você confirma o recebimento no pedido. Cartão pelo site fica oculto até ligar o Mercado Pago.';
+    syncPixWarn();
   }
+  function syncPixWarn() {
+    $('#pixWarn').classList.toggle('hidden', !(sf.payPix.checked && !sf.pixKey.value.trim()));
+  }
+  sf.payPix.addEventListener('change', syncPixWarn);
+  sf.pixKey.addEventListener('input', syncPixWarn);
   const parseMoney = (v) => Math.round(Number(String(v || '0').replace(/\./g, '').replace(',', '.')) * 100) || 0;
 
   sf.addEventListener('submit', async (e) => {

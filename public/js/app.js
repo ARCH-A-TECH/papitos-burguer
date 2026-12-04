@@ -305,11 +305,13 @@
     $('#pickupInfo').textContent = `${s.pickupEstimate}, sem taxa`;
     $('#pickupBox').innerHTML = `<b>Retirada no balcão.</b> ${s.pickupAddress ? esc(s.pickupAddress) : 'Avisamos pelo WhatsApp quando estiver pronto.'}`;
 
-    const methods = [['pix', s.payPix, 'Aprovação na hora'], ['card', s.payCard, 'Crédito'], ['cash', s.payCashOnDelivery, ''], ['card_on_delivery', s.payCardOnDelivery, '']].filter(([, on]) => on);
+    const NOTES = { pix: 'QR Code na hora', mp_pix: 'Aprovação na hora', card: 'Crédito' };
+    const methods = MENU.payment.methods.map((m) => [m, true, NOTES[m] || '']);
     const current = form.querySelector('input[name=pay]:checked')?.value;
-    $('#payOptions').innerHTML = methods.map(([m, , note], i) => `
+    $('#payOptions').innerHTML = methods.length ? methods.map(([m, , note], i) => `
       <label class="choice"><input type="radio" name="pay" value="${m}" ${(current ? current === m : i === 0) ? 'checked' : ''}>
-        <span class="grow">${PAY_LABELS[m]}</span>${note ? `<span class="note">${note}</span>` : ''}</label>`).join('');
+        <span class="grow">${PAY_LABELS[m]}</span>${note ? `<span class="note">${note}</span>` : ''}</label>`).join('')
+      : '<div class="alert">Nenhuma forma de pagamento disponível agora. Fale com a gente pelo WhatsApp.</div>';
 
     const saved = store.get(CUSTOMER_KEY, null);
     if (saved && !form.name.value) {
@@ -331,7 +333,14 @@
     $('#addressBox').classList.toggle('hidden', type !== 'delivery');
     $('#pickupBox').classList.toggle('hidden', type !== 'pickup');
     $('#changeBox').classList.toggle('hidden', pay !== 'cash');
-    $('#emailReq').textContent = pay === 'pix' || pay === 'card' ? '(para receber o comprovante)' : '(opcional)';
+    const PAY_HINTS = {
+      pix: 'Depois de fechar o pedido, aparece o QR Code e a chave Pix com o valor certinho. Pague pelo site ou pelo WhatsApp, você escolhe.',
+      cash: 'Você paga na entrega ou na retirada.',
+      card_on_delivery: 'Levamos a maquininha. Débito ou crédito.',
+    };
+    $('#payHint').textContent = PAY_HINTS[pay] || '';
+    $('#payHint').classList.toggle('hidden', !PAY_HINTS[pay]);
+    $('#emailReq').textContent = pay === 'mp_pix' || pay === 'card' ? '(para receber o comprovante)' : '(opcional)';
     const fee = type === 'delivery' ? s.deliveryFeeCents : 0;
     $('#checkoutTotals').innerHTML = `
       <div><span>Subtotal</span><span>${money(subtotal())}</span></div>
@@ -346,7 +355,7 @@
 
   // Validação: só depois de sair do campo; o erro some ao voltar a ele.
   const isDelivery = () => form.querySelector('input[name=type]:checked')?.value === 'delivery';
-  const isOnline = () => ['pix', 'card'].includes(form.querySelector('input[name=pay]:checked')?.value);
+  const isOnline = () => ['mp_pix', 'card'].includes(form.querySelector('input[name=pay]:checked')?.value);
   const RULES = {
     name: () => (form.name.value.trim().length < 2 ? 'Digite seu nome.' : ''),
     phone: () => {

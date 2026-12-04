@@ -22,6 +22,14 @@ const { chromium } = require('playwright');
     return p;
   }
 
+  // Cadastra uma chave Pix de exemplo para o fluxo de Pix direto
+  const setup = await browser.newContext();
+  const login = await setup.request.post(`${base}/api/admin/login`, { data: { username: 'admin', password: pass } });
+  if (!login.ok()) problems.push('login do admin falhou');
+  const saved = await setup.request.put(`${base}/api/admin/settings`, { data: { payPix: true, pixKeyType: 'telefone', pixKey: '63992438018', pixName: "Papito's Burguer", pixCity: 'Palmas' } });
+  if (!saved.ok()) problems.push(`salvar chave Pix falhou: ${await saved.text()}`);
+  await setup.close();
+
   // ----- celular -----
   const m = await newPage({ width: 375, height: 812 }, 2);
   await m.goto(base, { waitUntil: 'networkidle' });
@@ -60,10 +68,17 @@ const { chromium } = require('playwright');
   await m.waitForTimeout(1200);
   await checkOverflow(m, 'pedido 375');
   await m.screenshot({ path: `${out}/m8-pedido-pix.png`, fullPage: true });
-  if (m.url().includes('pedido')) {
-    await m.click('#demoPay');
-    await m.waitForTimeout(800);
-    await m.screenshot({ path: `${out}/m9-pedido-pago.png` });
+  const orderUrl = m.url();
+  const waHref = await m.locator('[data-wa=paid]').getAttribute('href').catch(() => null);
+  if (!waHref) problems.push('botão do WhatsApp não apareceu');
+  else console.log(`--- mensagem do WhatsApp ---\n${decodeURIComponent(waHref.split('text=')[1])}\n----------------------------`);
+  await m.locator('.wa-first').screenshot({ path: `${out}/m9-whatsapp.png` }).catch(() => problems.push('painel do WhatsApp sem destaque'));
+  {
+    const dp = await newPage({ width: 1280, height: 900 }, 1);
+    await dp.goto(orderUrl, { waitUntil: 'networkidle' });
+    await dp.waitForTimeout(800);
+    await checkOverflow(dp, 'pedido 1280');
+    await dp.screenshot({ path: `${out}/d3-pedido-pix.png`, fullPage: true });
   }
   await m.goto(`${base}/admin`, { waitUntil: 'networkidle' });
   await m.fill('input[name=username]', 'admin');
@@ -77,9 +92,15 @@ const { chromium } = require('playwright');
     await m.waitForTimeout(200);
     await checkOverflow(m, `admin ${tab} 375`);
   }
-  await m.click('[data-tab=products]');
-  await m.waitForTimeout(200);
-  await m.screenshot({ path: `${out}/m11-admin-produtos.png` });
+  await m.locator('.panel', { hasText: 'Sua chave Pix' }).screenshot({ path: `${out}/m11-admin-pix.png` });
+  await m.click('[data-tab=orders]');
+  await m.waitForTimeout(300);
+  await m.locator('[data-paid="1"]').first().click();
+  await m.waitForTimeout(500);
+  await m.locator('.order-card').first().screenshot({ path: `${out}/m12-admin-pix-recebido.png` });
+  await m.goto(orderUrl, { waitUntil: 'networkidle' });
+  await m.waitForTimeout(800);
+  await m.screenshot({ path: `${out}/m13-pedido-pago.png` });
 
   // ----- computador -----
   const d = await newPage({ width: 1280, height: 820 }, 1);
@@ -97,7 +118,7 @@ const { chromium } = require('playwright');
   await d.click('#loginForm button');
   await d.waitForTimeout(1000);
   await checkOverflow(d, 'admin 1280');
-  await d.screenshot({ path: `${out}/d3-admin.png` });
+  await d.screenshot({ path: `${out}/d4-admin.png` });
 
   console.log(problems.length ? problems.join('\n') : 'OK: sem rolagem lateral e sem erros de JS');
   await browser.close();

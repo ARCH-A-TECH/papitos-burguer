@@ -1,11 +1,13 @@
-// Escolhe o provedor de pagamento. Para trocar de gateway (Asaas, PagBank, Efí, Stripe...),
-// basta criar um arquivo com a mesma interface (createPix, createCard, getPayment, verifyWebhook).
+// Mercado Pago é opcional. Sem MP_ACCESS_TOKEN, o site usa o Pix direto na chave do dono
+// (src/pix.js) e o pagamento na entrega. Para trocar de gateway (Asaas, PagBank, Efí...),
+// crie um arquivo com a mesma interface de mercadopago.js (createPix, createCard, getPayment, verifyWebhook).
 const config = require('../config');
 
-const provider = config.MP_ACCESS_TOKEN ? require('./mercadopago') : require('./mock');
+const disabled = { name: 'none', live: false, publicKey: () => '' };
+const provider = config.MP_ACCESS_TOKEN ? require('./mercadopago') : disabled;
 
-if (!provider.live) {
-  console.log('[pagamentos] Mercado Pago não configurado — rodando em MODO DEMONSTRAÇÃO (pagamentos simulados).');
-}
+console.log(provider.live
+  ? '[pagamentos] Mercado Pago ligado: Pix e cartão online com confirmação automática.'
+  : '[pagamentos] Mercado Pago desligado: Pix direto na chave do dono + pagamento na entrega.');
 
 module.exports = provider;

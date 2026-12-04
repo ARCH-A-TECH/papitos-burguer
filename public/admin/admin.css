@@ -126,3 +126,6 @@
   .settings-grid { grid-template-columns: 1fr 1fr; }
   .save-bar { grid-column: 1 / -1; }
 }
+
+.hint { color: var(--ink-2); font-size: var(--text-secondary); margin: 6px 0 14px; }
+.order-card [data-paid] { justify-self: start; }

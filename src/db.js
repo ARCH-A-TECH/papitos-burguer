@@ -101,6 +101,11 @@ const DEFAULT_SETTINGS = {
   deliveryEstimate: '40–60 min',
   pickupEstimate: '20–30 min',
   payPix: true,
+  // Pix direto na conta do dono
+  pixKeyType: '',
+  pixKey: '',
+  pixName: '',
+  pixCity: '',
   payCard: true,
   payCashOnDelivery: true,
   payCardOnDelivery: true,

@@ -8,6 +8,7 @@ const { db, getSettings, saveSettings } = require('../db');
 const auth = require('../auth');
 const { hashPassword, verifyPassword } = require('../auth-utils');
 const orders = require('../orders');
+const pix = require('../pix');
 
 const router = express.Router();
 
@@ -175,7 +176,23 @@ router.delete('/addons/:id', (req, res) => {
 
 // ---------- Configurações ----------
 router.get('/settings', (req, res) => res.json(getSettings()));
-router.put('/settings', (req, res) => res.json(saveSettings(req.body || {})));
+router.put('/settings', (req, res) => {
+  const body = { ...(req.body || {}) };
+  if ('pixKey' in body || 'pixKeyType' in body) {
+    const current = getSettings();
+    const type = String(body.pixKeyType ?? current.pixKeyType);
+    const raw = String(body.pixKey ?? current.pixKey).trim();
+    if (raw) {
+      const r = pix.normalizeKey(type, raw);
+      if (r.error) throw new HttpError(400, r.error);
+      body.pixKey = r.key;
+    } else {
+      body.pixKey = '';
+    }
+    body.pixKeyType = type;
+  }
+  res.json(saveSettings(body));
+});
 
 // ---------- Pedidos ----------
 const ORDER_STATUSES = ['aguardando_pagamento', 'recebido', 'em_preparo', 'saiu_entrega', 'pronto_retirada', 'concluido', 'cancelado'];
@@ -186,6 +203,17 @@ router.get('/orders', (req, res) => {
   const settings = getSettings();
   res.set('Cache-Control', 'no-store');
   res.json(rows.map((r) => orders.publicOrder(orders.getOrder(r.id), settings)));
+});
+
+// Pix direto na chave / pagamento na entrega: o dono confirma que recebeu
+router.put('/orders/:id/payment', (req, res) => {
+  const o = orders.getOrder(req.params.id);
+  if (!o) throw new HttpError(404, 'Pedido não encontrado.');
+  if (orders.ONLINE_METHODS.includes(o.payment_method)) throw new HttpError(400, 'Pagamentos online são confirmados pelo Mercado Pago.');
+  const paid = Boolean(req.body?.paid);
+  const back = o.payment_method === 'pix' ? 'pendente' : 'na_entrega';
+  db.prepare("UPDATE orders SET payment_status = ?, updated_at = datetime('now') WHERE id = ?").run(paid ? 'aprovado' : back, o.id);
+  res.json(orders.publicOrder(orders.getOrder(o.id)));
 });
 
 router.put('/orders/:id/status', (req, res) => {

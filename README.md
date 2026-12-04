@@ -1,6 +1,6 @@
 # Papito's Burguer — Cardápio online
 
-Cardápio digital com carrinho, entrega com busca por CEP, pagamento online (Pix e cartão via Mercado Pago) e painel para o dono gerenciar produtos, preços e pedidos.
+Cardápio digital com carrinho, entrega com busca por CEP, Pix direto na chave da loja (QR Code com o valor do pedido), pedido pronto para enviar no WhatsApp e painel para o dono gerenciar produtos, preços e pedidos. O Mercado Pago é opcional.
 
 ## O que tem
 
@@ -10,17 +10,18 @@ Cardápio digital com carrinho, entrega com busca por CEP, pagamento online (Pix
 - Carrinho salvo no navegador.
 - Entrega ou retirada. Na entrega, o endereço é preenchido pelo CEP (ViaCEP, com a BrasilAPI de reserva). Se as duas estiverem fora do ar, o cliente digita o endereço à mão.
 - Pagamento:
-  - **Pix**: QR Code e "copia e cola" na própria página. A confirmação é automática.
-  - **Cartão de crédito**: formulário seguro do Mercado Pago dentro do site. Os dados do cartão não passam pelo servidor.
+  - **Pix**: logo depois de fechar o pedido aparecem o QR Code (com o valor exato), o "copia e cola" e a chave Pix da loja. O dinheiro cai direto na conta do dono, sem taxa. O cliente escolhe pagar ali mesmo ou pelo WhatsApp.
   - Dinheiro (com troco) ou maquininha na entrega/retirada.
-- Página de acompanhamento do pedido, que se atualiza sozinha, com botão para enviar o pedido pelo WhatsApp.
+  - Opcional, com Mercado Pago: Pix com confirmação automática e cartão de crédito pelo site.
+- **Mensagem pronta no WhatsApp**: um toque abre o WhatsApp da loja com o pedido inteiro escrito (itens, adicionais, total, endereço com CEP, forma de pagamento, troco e link de acompanhamento). O cliente só aperta enviar.
+- Página de acompanhamento do pedido, que se atualiza sozinha.
 
 **Para o dono** (`/admin`)
 - Login com usuário e senha.
-- **Pedidos** em tempo real (atualiza a cada 10 s, com som de alerta), troca de status e total faturado no dia.
+- **Pedidos** em tempo real (atualiza a cada 10 s, com som de alerta), troca de status, botão **Confirmar Pix recebido** e total faturado no dia.
 - **Produtos**: criar, editar, excluir, trocar foto, mudar o preço direto na lista e pausar um item quando acaba o ingrediente.
 - **Adicionais** e **Categorias**.
-- **Configurações**: abrir/fechar a loja, taxa de entrega, pedido mínimo, cidades atendidas, tempos de entrega, formas de pagamento, WhatsApp/Instagram e troca de senha.
+- **Configurações**: abrir/fechar a loja, taxa de entrega, pedido mínimo, cidades atendidas, tempos de entrega, formas de pagamento, **chave Pix** (tipo, chave, nome e cidade), WhatsApp/Instagram e troca de senha.
 
 ## Rodar no computador
 
@@ -35,9 +36,17 @@ npm start
 - Site: http://localhost:3000
 - Painel: http://localhost:3000/admin (usuário `admin` e a senha do `.env`)
 
-Sem as chaves do Mercado Pago, o site roda em **modo demonstração**: o fluxo inteiro funciona, mas o pagamento é simulado por um botão.
+## Configurar o Pix
 
-## Ligar o Mercado Pago
+No painel, em **Configurações > Sua chave Pix**, escolha o tipo (celular, CPF, CNPJ, e-mail ou aleatória), digite a chave, o nome de quem recebe e a cidade da conta. Sem chave cadastrada, o Pix não aparece para o cliente.
+
+O QR Code segue o padrão do Banco Central (BR Code) e já leva o valor e o número do pedido. Como o banco não avisa o site, o dono confere o extrato ou o comprovante no WhatsApp e toca em **Confirmar Pix recebido** no pedido.
+
+> Sobre o WhatsApp: o site abre a conversa com a mensagem pronta e o cliente toca em enviar. Mandar sozinho, sem o toque do cliente, exige a API oficial do WhatsApp Business (paga).
+
+## Ligar o Mercado Pago (opcional)
+
+Sem as chaves, o site funciona normalmente com Pix na chave da loja, dinheiro e maquininha. Com elas, o Pix passa a ser confirmado sozinho e o cartão de crédito pelo site aparece.
 
 1. Crie uma aplicação em https://www.mercadopago.com.br/developers/panel/app e escolha *Checkout Transparente / Pagamentos online*.
 2. Copie o **Access Token** e a **Public Key** para `MP_ACCESS_TOKEN` e `MP_PUBLIC_KEY`. Comece pelas credenciais de **teste**.
@@ -78,7 +87,8 @@ src/db.js                 banco SQLite, configurações e cardápio inicial
 src/orders.js             montagem do pedido (preços sempre recalculados no servidor)
 src/routes/public.js      API do cardápio, pedidos, pagamento e webhook
 src/routes/admin.js       API do painel
-src/payments/             Mercado Pago + modo demonstração (fácil trocar de gateway)
+src/payments/             Mercado Pago (opcional; fácil trocar de gateway)
+src/pix.js                Pix BR Code (QR Code com a chave da loja)
 public/                   site do cliente (index.html, pedido.html) e painel (admin/)
 test/                     testes (npm test)
 ```

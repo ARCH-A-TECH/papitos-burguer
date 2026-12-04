@@ -7,13 +7,14 @@ const path = require('node:path');
 
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'papitos-test-'));
 process.env.ADMIN_PASSWORD = 'senha-de-teste';
-const { db } = require('../src/db');
+process.env.MP_ACCESS_TOKEN = 'TEST-token-de-teste'; // liga os métodos online (sem chamar a API)
+const { db, saveSettings } = require('../src/db');
 const orders = require('../src/orders');
 
 const xPapitos = db.prepare("SELECT id FROM products WHERE name = 'X-Papitos'").get().id;
 const bacon = db.prepare("SELECT id FROM addons WHERE name = 'Bacon'").get().id;
 const base = {
-  type: 'delivery', paymentMethod: 'pix',
+  type: 'delivery', paymentMethod: 'mp_pix',
   customer: { name: 'Cliente Teste', phone: '63999991234', email: 'cliente@example.com' },
   address: { cep: '77001000', street: 'Rua A', number: '1', neighborhood: 'Centro', city: 'Palmas', state: 'TO' },
 };
@@ -40,4 +41,20 @@ test('exige e-mail para pagamento online', () => {
 
 test('carrinho vazio é rejeitado', () => {
   assert.throws(() => orders.buildOrder({ ...base, items: [] }), /vazio/);
+});
+
+test('com Mercado Pago ligado, o Pix oferecido é o do Mercado Pago', () => {
+  saveSettings({ pixKeyType: 'telefone', pixKey: '+5563999990000' });
+  const m = orders.availableMethods(require('../src/db').getSettings());
+  assert.ok(m.includes('mp_pix'));
+  assert.ok(!m.includes('pix'));
+  assert.throws(() => orders.buildOrder({ ...base, paymentMethod: 'pix', items: [{ productId: xPapitos, qty: 1 }] }), /não está disponível/);
+});
+
+test('pedido em dinheiro entra direto na cozinha e não é tocado por applyPayment', () => {
+  const o = orders.buildOrder({ ...base, paymentMethod: 'cash', customer: { ...base.customer, email: '' }, items: [{ productId: xPapitos, qty: 1 }] });
+  assert.equal(o.status, 'recebido');
+  assert.equal(o.payment_status, 'na_entrega');
+  const r = orders.applyPayment(o.id, { status: 'aprovado', amountCents: o.total_cents });
+  assert.equal(r.payment_status, 'na_entrega');
 });

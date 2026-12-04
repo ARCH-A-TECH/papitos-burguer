@@ -1,8 +1,23 @@
 const crypto = require('node:crypto');
 const { db, getSettings } = require('./db');
 
-const ONLINE_METHODS = ['pix', 'card'];
-const ALL_METHODS = { pix: 'payPix', card: 'payCard', cash: 'payCashOnDelivery', card_on_delivery: 'payCardOnDelivery' };
+const payments = require('./payments');
+
+// pix              = Pix direto na chave do dono (QR Code gerado no site, dono confirma o recebimento)
+// mp_pix / card    = Mercado Pago (só aparecem se as chaves do Mercado Pago estiverem configuradas)
+// cash / card_on_delivery = pagamento na entrega ou retirada
+const ONLINE_METHODS = ['mp_pix', 'card'];
+
+/** Formas de pagamento que o cliente pode escolher agora. */
+function availableMethods(settings = getSettings()) {
+  const list = [];
+  if (settings.payPix && payments.live) list.push('mp_pix');
+  else if (settings.payPix && settings.pixKey) list.push('pix');
+  if (settings.payCard && payments.live) list.push('card');
+  if (settings.payCashOnDelivery) list.push('cash');
+  if (settings.payCardOnDelivery) list.push('card_on_delivery');
+  return list;
+}
 
 class OrderError extends Error {
   constructor(msg) { super(msg); this.status = 400; }
@@ -51,7 +66,7 @@ function buildOrder(input) {
   }
 
   const method = String(input?.paymentMethod || '');
-  if (!ALL_METHODS[method] || !settings[ALL_METHODS[method]]) throw new OrderError('Forma de pagamento indisponível.');
+  if (!availableMethods(settings).includes(method)) throw new OrderError('Essa forma de pagamento não está disponível. Escolha outra.');
   if (ONLINE_METHODS.includes(method) && !email) throw new OrderError('Informe seu e-mail para pagar online (o comprovante é enviado para ele).');
 
   const rawItems = Array.isArray(input?.items) ? input.items.slice(0, 50) : [];
@@ -95,7 +110,7 @@ function buildOrder(input) {
     crypto.randomBytes(18).toString('base64url'),
     online ? 'aguardando_pagamento' : 'recebido',
     method,
-    online ? 'pendente' : 'na_entrega',
+    online || method === 'pix' ? 'pendente' : 'na_entrega',
     name, phone, email || null, type,
     address ? JSON.stringify(address) : null,
     JSON.stringify(items),
@@ -162,4 +177,4 @@ function publicOrder(o, settings = getSettings()) {
   };
 }
 
-module.exports = { buildOrder, getOrder, getOrderByToken, applyPayment, publicOrder, OrderError, ONLINE_METHODS };
+module.exports = { buildOrder, getOrder, getOrderByToken, applyPayment, publicOrder, availableMethods, OrderError, ONLINE_METHODS };

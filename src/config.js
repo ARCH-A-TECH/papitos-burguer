@@ -15,7 +15,7 @@ module.exports = {
   ADMIN_USER: process.env.ADMIN_USER || 'admin',
   ADMIN_PASSWORD: process.env.ADMIN_PASSWORD || '',
 
-  // Mercado Pago — sem estas chaves o site roda em "modo demonstração" (pagamento simulado)
+  // Mercado Pago (opcional) — sem estas chaves o Pix usa a chave da loja cadastrada no painel
   MP_ACCESS_TOKEN: process.env.MP_ACCESS_TOKEN || '',
   MP_PUBLIC_KEY: process.env.MP_PUBLIC_KEY || '',
   MP_WEBHOOK_SECRET: process.env.MP_WEBHOOK_SECRET || '',

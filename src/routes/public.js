@@ -2,6 +2,7 @@ const express = require('express');
 const { db, getSettings } = require('../db');
 const payments = require('../payments');
 const orders = require('../orders');
+const pix = require('../pix');
 
 const router = express.Router();
 
@@ -24,12 +25,13 @@ router.get('/menu', (req, res) => {
     categories.push({ id: 0, name: 'Outros' });
     products.forEach((p) => { if (!known.has(p.categoryId)) p.categoryId = 0; });
   }
+  const settings = getSettings();
   res.set('Cache-Control', 'no-store');
   res.json({
-    settings: publicSettings(getSettings()),
+    settings: publicSettings(settings),
     categories: categories.map((c) => ({ ...c, products: products.filter((p) => p.categoryId === c.id) })).filter((c) => c.products.length),
     addons,
-    payment: { provider: payments.name, live: payments.live, publicKey: payments.publicKey() },
+    payment: { provider: payments.name, live: payments.live, publicKey: payments.publicKey(), methods: orders.availableMethods(settings) },
   });
 });
 
@@ -62,8 +64,15 @@ router.get('/orders/:id', async (req, res) => {
   let o = loadOrder(req, res);
   if (!o) return;
   o = await syncPayment(o);
+  const settings = getSettings();
   res.set('Cache-Control', 'no-store');
-  res.json({ order: orders.publicOrder(o), payment: { provider: payments.name, live: payments.live, publicKey: payments.publicKey() } });
+  res.json({
+    order: orders.publicOrder(o, settings),
+    // Pix direto na chave do dono: código copia e cola e QR Code com o valor exato do pedido
+    manualPix: o.payment_method === 'pix' && o.status !== 'cancelado' ? await pix.forOrder(o, settings) : null,
+    store: { name: settings.storeName, whatsapp: settings.whatsapp },
+    payment: { provider: payments.name, live: payments.live, publicKey: payments.publicKey() },
+  });
 });
 
 function assertPayable(o, method) {
@@ -75,7 +84,8 @@ function assertPayable(o, method) {
 router.post('/orders/:id/pix', async (req, res) => {
   const o = loadOrder(req, res);
   if (!o) return;
-  assertPayable(o, 'pix');
+  if (!payments.live) return res.status(404).json({ error: 'Indisponível.' });
+  assertPayable(o, 'mp_pix');
   // Reaproveita o QR Code se ainda estiver válido
   if (o.pix_qr && o.pix_expires_at && new Date(o.pix_expires_at) > new Date(Date.now() + 60e3)) {
     return res.json({ order: orders.publicOrder(o) });
@@ -90,19 +100,11 @@ router.post('/orders/:id/pix', async (req, res) => {
 router.post('/orders/:id/card', async (req, res) => {
   const o = loadOrder(req, res);
   if (!o) return;
+  if (!payments.live) return res.status(404).json({ error: 'Indisponível.' });
   assertPayable(o, 'card');
-  if (payments.live && !req.body?.token) throw new orders.OrderError('Dados do cartão inválidos.');
+  if (!req.body?.token) throw new orders.OrderError('Dados do cartão inválidos.');
   const r = await payments.createCard(o, req.body || {});
   const updated = orders.applyPayment(o.id, r);
-  res.json({ order: orders.publicOrder(updated) });
-});
-
-// Apenas no modo demonstração: simula a confirmação do Pix
-router.post('/orders/:id/demo-pay', (req, res) => {
-  if (payments.live) return res.status(404).json({ error: 'Indisponível.' });
-  const o = loadOrder(req, res);
-  if (!o) return;
-  const updated = orders.applyPayment(o.id, { status: 'aprovado', detail: 'demo', amountCents: o.total_cents });
   res.json({ order: orders.publicOrder(updated) });
 });
 

@@ -119,11 +119,29 @@
           </div>
           <div class="panel">
             <h3>Formas de pagamento</h3>
-            <div id="paymentProviderInfo" class="alert info"></div>
-            <label class="choice"><input type="checkbox" name="payPix"><span class="grow">Pix online (QR Code no site)</span></label>
-            <label class="choice"><input type="checkbox" name="payCard"><span class="grow">Cartão de crédito online</span></label>
+            <label class="choice"><input type="checkbox" name="payPix"><span class="grow">Pix (QR Code e chave na tela do pedido)</span></label>
             <label class="choice"><input type="checkbox" name="payCashOnDelivery"><span class="grow">Dinheiro na entrega/retirada</span></label>
             <label class="choice"><input type="checkbox" name="payCardOnDelivery"><span class="grow">Cartão na maquininha (entrega/retirada)</span></label>
+            <label class="choice"><input type="checkbox" name="payCard"><span class="grow">Cartão de crédito pelo site (precisa do Mercado Pago)</span></label>
+            <div id="paymentProviderInfo" class="hint"></div>
+          </div>
+          <div class="panel">
+            <h3>Sua chave Pix</h3>
+            <p class="hint" style="margin-top:0">O cliente vê o QR Code com o valor do pedido e esta chave logo depois de fechar o pedido. O dinheiro cai direto na sua conta.</p>
+            <div id="pixWarn" class="alert hidden">Pix está marcado, mas falta a chave. Sem ela, o Pix não aparece para o cliente.</div>
+            <label class="field"><span>Tipo da chave</span>
+              <select name="pixKeyType">
+                <option value="">Escolha</option>
+                <option value="telefone">Celular</option>
+                <option value="cpf">CPF</option>
+                <option value="cnpj">CNPJ</option>
+                <option value="email">E-mail</option>
+                <option value="aleatoria">Chave aleatória</option>
+              </select>
+            </label>
+            <label class="field"><span>Chave Pix</span><input type="text" name="pixKey" autocomplete="off" spellcheck="false"></label>
+            <label class="field"><span>Nome de quem recebe (como no banco)</span><input type="text" name="pixName" maxlength="25" placeholder="Ex.: Joao da Silva"></label>
+            <label class="field"><span>Cidade da conta</span><input type="text" name="pixCity" maxlength="15" placeholder="Ex.: Palmas"></label>
           </div>
           <div class="panel">
             <h3>Trocar senha</h3>
